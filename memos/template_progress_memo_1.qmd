@@ -59,7 +59,7 @@ Blah blah blah^[an example of footnote --- [content in margins](https://quarto.o
 
 ## Why this data
 
-Blah blah blah^[another footnote]
+toy 2
 
 ## Data quality & complexity check
 
