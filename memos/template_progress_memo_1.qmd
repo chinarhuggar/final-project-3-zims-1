@@ -59,7 +59,7 @@ toy1
 
 ## Why this data
 
-Blah blah blah^[another footnote]
+toy 2
 
 ## Data quality & complexity check
 
