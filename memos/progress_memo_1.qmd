@@ -4,7 +4,7 @@ subtitle: |
   | Final Project 
   | Data Science 3 with R (STAT 301-3)
 author:
-  - name: GROUP MEMBER 1
+  - name: Steven Yang
   - name: GROUP MEMBER 2
   - name: GROUP MEMBER 3
   - name: GROUP MEMBER 4
@@ -39,27 +39,19 @@ You should make this document your own. You should remove this block when making
 
 ::: {.callout-tip icon=false}
 
-## Github Repo Link
+## GitHub Repo Link
 
-To link to your github **repo**sitory, appropriately edit the example link below. Meaning replace `https://your-github-repo-url` with your github repo url. Suggest verifying the link works before submitting.
+[GitHub Repo](https://github.com/stat301-3-2026-spring/final-project-3-zims-1)
 
-[https://your-github-repo-url](https://your-github-repo-url)
-
-:::
-
-::: {.callout-warning}
-GitHub (free account) cannot store large files. If you try to commit and push a large dataset you will have an ERROR! Any file over 100 MB (100,000 KB) needs to be added to the `.gitignore` file BEFORE committing.
-
-**May need to do that for files in your final project!**
 :::
 
 ## Data source
 
-toy1
+Our data source will be a [NYC Housing Prices dataset](https://www.kaggle.com/datasets/ishank2005/nyc-housing-prices-csv/data) from Kaggle. We will be using this dataset to predict housing prices in New York City based on various features such as location, size, and age.
 
 ## Why this data
 
-toy 2
+We chose this data because we want to understand the factors that influence housing prices in New York City, which is known for having high housing prices. This dataset provides a rich set of features that can help us build a predictive model for housing prices based on readily available characteristics for a given home.
 
 ## Data quality & complexity check
 
