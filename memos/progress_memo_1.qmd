@@ -55,7 +55,7 @@ We chose this data because we want to understand the factors that influence hous
 
 ## Data quality & complexity check
 
-Blah blah blah
+
 
 ## Potential data issues
 
