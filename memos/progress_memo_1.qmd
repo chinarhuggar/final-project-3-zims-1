@@ -28,14 +28,6 @@ reference-location: margin
 citation-location: margin 
 ---
 
-::: {.callout-important}
-## Memo format
-
-Like all other submissions for this course, we expect the memo to be neat and well organized. This a template to get you started. 
-
-You should make this document your own. You should remove this block when making this document your own.
-
-:::
 
 ::: {.callout-tip icon=false}
 
@@ -55,7 +47,7 @@ We chose this data because we want to understand the factors that influence hous
 
 ## Data quality & complexity check
 
-
+Blah blah blah
 
 ## Potential data issues
 
