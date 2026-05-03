@@ -52,20 +52,23 @@ We chose this data because we want to understand the factors that influence hous
 
 ## Research question
 
-The objective of this project is to build a regression model that predicts the sale price of a property in New York City given its physical characteristics, location, and transit accessibility. Specifically, we are concerned with how to identify which features are the strongest drivers of price variation across the five boroughs and using this to predict future housing prices. A secondary goal is to find out how accurately we can predict `sale_price` using building attributes (size, age, number of units, building class), geographic identifiers (borough, zip code, coordinates), and engineered spatial features like subway proximity.
+The objective of this project is to build a well-developed regression model that predicts the sale price of a property in New York City given its physical characteristics, location, and transit accessibility. Specifically, we are concerned with how to identify which features are the strongest drivers of price variation across the five boroughs and using this to predict future housing prices. A secondary goal is to find out how accurately we can predict `sale_price` using building attributes (size, age, number of units, building class), geographic identifiers (borough, zip code, coordinates), and engineered spatial features like subway proximity.
 
 ## Target Variable 
 
 ```{r}
 #| echo: FALSE
-#| label: target-variable
-
+#| label: setup
 library(tidyverse)
 library(knitr)
-
 housing <- read_csv("data/nyc_housing_base.csv")
+```
 
-# summary statistics
+```{r}
+#| echo: FALSE
+#| label: tbl-price-summary
+#| tbl-cap: "Sale Price Summary Statistics"
+
 housing |>
   summarise(
     Min      = scales::dollar(min(sale_price)),
@@ -78,9 +81,14 @@ housing |>
     IQR      = scales::dollar(IQR(sale_price))
   ) |>
   pivot_longer(everything(), names_to = "Statistic", values_to = "Value") |>
-  kable(caption = "Sale Price Summary Statistics")
+  kable()
+```
 
-# skewness and kurtosis
+```{r}
+#| echo: FALSE
+#| label: tbl-price-shape
+#| tbl-cap: "Sale Price Distribution Shape"
+
 tibble(
   Metric = c("Skewness", "Kurtosis (excess)"),
   Value  = round(c(
@@ -88,15 +96,15 @@ tibble(
     moments::kurtosis(housing$sale_price) - 3
   ), 3)
 ) |>
-  kable(caption = "Sale Price Distribution Shape")
+  kable()
 ```
 
 ```{r}
 #| echo: FALSE
-#| label: target-distribution
+#| label: fig-price-dist
 #| fig-width: 10
 #| fig-height: 4
-#| fig-cap: "Sale price distribution on raw and log scales"
+#| fig-cap: "Sale price distribution on raw and log scales."
 
 p1 <- ggplot(housing, aes(x = sale_price)) +
   geom_histogram(bins = 50, fill = "blue", color = "white", linewidth = 0.2) +
@@ -112,13 +120,12 @@ p2 <- ggplot(housing, aes(x = log10(sale_price))) +
 gridExtra::grid.arrange(p1, p2, ncol = 2)
 ```
 
-
 ```{r}
 #| echo: FALSE
-#| label: target-by-borough
+#| label: fig-price-borough
 #| fig-width: 10
 #| fig-height: 4
-#| fig-cap: "Sale price distribution by borough"
+#| fig-cap: "Sale price distribution by borough (log scale)."
 
 ggplot(housing, aes(x = reorder(borough_y, sale_price, FUN = median), y = sale_price)) +
   geom_boxplot(fill = "blue", alpha = 0.6, outlier.size = 0.5, outlier.alpha = 0.3) +
@@ -129,7 +136,8 @@ ggplot(housing, aes(x = reorder(borough_y, sale_price, FUN = median), y = sale_p
 
 ```{r}
 #| echo: FALSE
-#| label: target-by-borough-table
+#| label: tbl-price-borough
+#| tbl-cap: "Sale Price by Borough"
 
 housing |>
   group_by(Borough = borough_y) |>
@@ -143,12 +151,13 @@ housing |>
     .groups    = "drop"
   ) |>
   arrange(desc(Median)) |>
-  kable(caption = "Sale Price by Borough")
+  kable()
 ```
 
 ```{r}
 #| echo: FALSE
-#| label: target-by-landuse
+#| label: tbl-price-landuse
+#| tbl-cap: "Sale Price by Land Use Code"
 
 housing |>
   mutate(landuse = as.character(landuse)) |>
@@ -160,42 +169,49 @@ housing |>
     .groups   = "drop"
   ) |>
   arrange(desc(Median)) |>
-  kable(caption = "Sale Price by Land Use Code")
+  kable()
 ```
 
-The target variable, `sale_price`, ranges from \$11,863 to \$9,995,000 with a median of \$825,000 and a mean of \$1.17M. The positive skew (mean well above median) and heavy right tail confirm that the raw distribution is far from normal: a handful of multi-million dollar sales pull the mean substantially upward.
+As shown in @tbl-price-summary and @tbl-price-shape, the target variable `sale_price` ranges from \$11,863 to \$9,995,000 with a median of \$825,000 and a mean of \$1.17M. The positive skew (mean well above median) and heavy right tail confirm that the raw distribution is far from normal: a handful of multi-million dollar sales pull the mean substantially upward.
 
-A log transformation greatly improves symmetry, as the histogram plot shows. The log-transformed distribution is approximately normal with mild departures in both tails, making `log(sale_price)` a strong candidate as the modeling target. This is a standard approach for price prediction: it stabilizes variance, reduces the influence of extreme values, and makes multiplicative relationships (e.g., an extra floor multiplies price by some factor) linear.
+A log transformation greatly improves symmetry, as shown in @fig-price-dist. The log-transformed distribution is approximately normal with mild departures in both tails, making `log(sale_price)` a strong candidate as the modeling target. This is a standard approach for price prediction: it stabilizes variance, reduces the influence of extreme values, and makes multiplicative relationships (e.g., an extra floor multiplies price by some factor) linear.
 
-Borough-level breakdowns reveal meaningful geographic stratification. Manhattan has the highest median sale price, consistent with its density and land scarcity, while the Bronx and Staten Island sit at the lower end. These gaps suggest borough will be an important predictor, and that separate modeling or interaction terms may be warranted.
+Borough-level breakdowns reveal meaningful geographic stratification (@fig-price-borough and @tbl-price-borough). Manhattan has the highest median sale price, consistent with its density and land scarcity, while the Bronx and Staten Island sit at the lower end. These gaps suggest borough will be an important predictor, and that separate modeling or interaction terms may be warranted.
 
-Land use also segments the target sharply: commercial and mixed-use properties trade at different levels than single-family residential, reinforcing that `landuse` carries predictive signal beyond what building characteristics alone capture. 
+Land use also segments the target sharply (@tbl-price-landuse): commercial and mixed-use properties trade at different levels than single-family residential, reinforcing that `landuse` carries predictive signal beyond what building characteristics alone capture. 
 
 ## Data quality & complexity check
 
-````{r}
+```{r}
 #| echo: FALSE
-#| label: data-quality-check
-
-library(tidyverse)
-library(knitr)
+#| label: tbl-dimensions
+#| tbl-cap: "Dataset Dimensions"
 
 housing <- read_csv("data/nyc_housing_base.csv")
 
-# dimensions
 tibble(Rows = nrow(housing), Columns = ncol(housing)) |>
-  kable(caption = "Dataset Dimensions")
+  kable()
+```
 
-# missing values
+```{r}
+#| echo: FALSE
+#| label: tbl-missing
+#| tbl-cap: "Missing Values by Column"
+
 housing |>
   summarise(across(everything(), ~ sum(is.na(.)))) |>
   pivot_longer(everything(), names_to = "Variable", values_to = "Missing Count") |>
   mutate(`Missing %` = round(`Missing Count` / nrow(housing) * 100, 2)) |>
   filter(`Missing Count` > 0) |>
   arrange(desc(`Missing %`)) |>
-  kable(caption = "Missing Values by Column")
+  kable()
+```
 
-# numeric summaries
+```{r}
+#| echo: FALSE
+#| label: tbl-numeric-summary
+#| tbl-cap: "Numeric Feature Summary Statistics"
+
 housing |>
   select(where(is.numeric)) |>
   pivot_longer(everything(), names_to = "Variable", values_to = "value") |>
@@ -210,9 +226,14 @@ housing |>
     .groups = "drop"
   ) |>
   mutate(across(where(is.numeric), ~ round(., 1))) |>
-  kable(caption = "Numeric Feature Summary Statistics", format.args = list(big.mark = ","))
+  kable(format.args = list(big.mark = ","))
+```
 
-# zero-value counts for key columns
+```{r}
+#| echo: FALSE
+#| label: tbl-zeros
+#| tbl-cap: "Zero-Value Counts in Key Columns"
+
 tibble(
   Variable = c("bldgarea", "resarea", "comarea", "unitsres", "unitstotal"),
   `Zero Count` = c(
@@ -224,9 +245,14 @@ tibble(
   )
 ) |>
   mutate(`Zero %` = round(`Zero Count` / nrow(housing) * 100, 1)) |>
-  kable(caption = "Zero-Value Counts in Key Columns")
+  kable()
+```
 
-# categorical cardinality
+```{r}
+#| echo: FALSE
+#| label: tbl-cardinality
+#| tbl-cap: "Categorical Variable Cardinality"
+
 tibble(
   Variable        = c("borough_y", "landuse", "bldgclass"),
   `Unique Values` = c(
@@ -235,9 +261,14 @@ tibble(
     n_distinct(housing$bldgclass)
   )
 ) |>
-  kable(caption = "Categorical Variable Cardinality")
+  kable()
+```
 
-# high correlations among numeric features
+```{r}
+#| echo: FALSE
+#| label: tbl-correlations
+#| tbl-cap: "Highly Correlated Feature Pairs (|r| > 0.8)"
+
 cor_matrix <- housing |>
   select(where(is.numeric)) |>
   drop_na() |>
@@ -251,20 +282,20 @@ cor_matrix |>
   arrange(desc(abs(r))) |>
   mutate(r = round(r, 3)) |>
   rename(`Variable 1` = var1, `Variable 2` = var2, Correlation = r) |>
-  kable(caption = "Highly Correlated Feature Pairs (|r| > 0.8)")
-````
+  kable()
+```
 
-Overall missingness is minimal: under 1% for every column. The largest gaps are resarea and comarea at 188 missing values each (0.55%), followed by numfloors (43), zip_code (16), and latitude/longitude (6 each). The numeric features exhibit heavy right skew: sale_price has a mean of $1.17M versus a median of $825K, while lotarea ranges from 161 sqft to over 22 million sqft. The categorical variable bldgclass has high cardinality with 113 unique values, though the first character alone reduces this to roughly 15 meaningful groups.
+The dataset contains 34,439 rows and 19 columns (@tbl-dimensions). Overall missingness is minimal: under 1% for every column (@tbl-missing). The largest gaps are `resarea` and `comarea` at 188 missing values each (0.55%), followed by `numfloors` (43), `zip_code` (16), and `latitude`/`longitude` (6 each). The numeric features exhibit heavy right skew (@tbl-numeric-summary): `sale_price` has a mean of \$1.17M versus a median of \$825K, while `lotarea` ranges from 161 sqft to over 22 million sqft. As shown in @tbl-zeros, several columns have structurally meaningful zeros, most notably `comarea`, which is zero in 80.8% of rows because most properties are purely residential. The categorical variable `bldgclass` has high cardinality with 113 unique values (@tbl-cardinality), though the first character alone reduces this to roughly 15 meaningful groups.
 
-The correlation analysis reveals severe collinearity. `building_age` is perfectly derived from `yearbuilt` ($r = -1.0$), `unitsres` and `unitstotal` are nearly identical ($r = 1.0$) because 80.8% of rows have zero commercial area, and `bldgarea` correlates with `resarea` at $r = 0.989$. These redundancies will need to be addressed before modeling.
+The correlation analysis reveals severe collinearity (@tbl-correlations). `building_age` is perfectly derived from `yearbuilt` ($r = -1.0$), `unitsres` and `unitstotal` are nearly identical ($r = 1.0$) because 80.8% of rows have zero commercial area, and `bldgarea` correlates with `resarea` at $r = 0.989$. These redundancies will need to be addressed before modeling.
 
 ## Potential data issues
 
 ```{r}
 #| echo: FALSE
-#| label: potential-data-issues
+#| label: tbl-borough-mismatch
+#| tbl-cap: "Borough Cross-Check: borough_x vs borough_y"
 
-# 1. borough mismatch
 borough_map <- c("1" = "MN", "2" = "BX", "3" = "BK", "4" = "QN", "5" = "SI")
 
 housing <- housing |>
@@ -281,15 +312,25 @@ tibble(
     paste0(round(nrow(borough_mismatch) / nrow(housing) * 100, 1), "%")
   )
 ) |>
-  kable(caption = "Borough Cross-Check: borough_x vs borough_y")
+  kable()
+```
 
-# cross-tab
+```{r}
+#| echo: FALSE
+#| label: tbl-borough-crosstab
+#| tbl-cap: "Cross-Tab of borough_x (numeric) vs borough_y (label)"
+
 table(housing$borough_x, housing$borough_y) |>
   as.data.frame.matrix() |>
   rownames_to_column("borough_x") |>
-  kable(caption = "Cross-Tab of borough_x (numeric) vs borough_y (label)")
+  kable()
+```
 
-# 2. exact duplicates + repeat properties
+```{r}
+#| echo: FALSE
+#| label: tbl-duplicates
+#| tbl-cap: "Duplicate and Repeat Record Summary"
+
 n_exact_dupes <- sum(duplicated(housing))
 
 repeat_props <- housing |>
@@ -306,14 +347,25 @@ tibble(
     max(repeat_props$n_sales)
   )
 ) |>
-  kable(caption = "Duplicate & Repeat Record Summary")
+  kable()
+```
+
+```{r}
+#| echo: FALSE
+#| label: tbl-repeat-props
+#| tbl-cap: "Top 10 Most-Repeated Properties"
 
 repeat_props |>
   head(10) |>
   rename(`Borough (x)` = borough_x, Block = block, Lot = lot, `Sale Count` = n_sales) |>
-  kable(caption = "Top 10 Most-Repeated Properties")
+  kable()
+```
 
-# 3. area consistency
+```{r}
+#| echo: FALSE
+#| label: tbl-area-checks
+#| tbl-cap: "Area Consistency Checks"
+
 housing <- housing |>
   mutate(area_gap = abs(bldgarea - (resarea + comarea)))
 
@@ -328,9 +380,14 @@ tibble(
   )
 ) |>
   mutate(`% of Data` = round(`Row Count` / nrow(housing) * 100, 1)) |>
-  kable(caption = "Area Consistency Checks")
+  kable()
+```
 
-# 4. sale price distribution
+```{r}
+#| echo: FALSE
+#| label: tbl-price-dist
+#| tbl-cap: "Sale Price Distribution"
+
 housing |>
   summarise(
     Min    = scales::dollar(min(sale_price)),
@@ -341,40 +398,36 @@ housing |>
     Max    = scales::dollar(max(sale_price))
   ) |>
   pivot_longer(everything(), names_to = "Statistic", values_to = "Sale Price") |>
-  kable(caption = "Sale Price Distribution")
+  kable()
 ```
 
 Three issues stand out as most consequential for any downstream modeling:
 
-**Borough mismatch (26.6% of rows).** 9,144 records have a `borough_x` code that does not correspond to the `borough_y` label. Inspecting the latitude and longitude of these rows confirms that `borough_y` reflects the property's actual physical location, while `borough_x` reflects the borough under which the sale was filed. This is almost certainly a join artifact — the dataset was merged from rolling sales data and PLUTO property records on `block` and `lot` without also matching on borough, causing cross-borough contamination. For geographic analysis, `borough_y` should be treated as authoritative.
+**Borough mismatch (26.6% of rows).** As shown in @tbl-borough-mismatch and @tbl-borough-crosstab, 9,144 records have a `borough_x` code that does not correspond to the `borough_y` label. Inspecting the latitude and longitude of these rows confirms that `borough_y` reflects the property's actual physical location, while `borough_x` reflects the borough under which the sale was filed. This is almost certainly a join artifact; the dataset was merged from rolling sales data and PLUTO property records on `block` and `lot` without also matching on borough, causing cross-borough contamination. For geographic analysis, `borough_y` should be treated as authoritative.
 
-**Duplicate and repeat records.** There are 1,003 exact duplicate rows that appear to be ETL errors. Beyond that, 35.9% of rows share a (`borough_x`, `block`, `lot`) key with at least one other row, and the most-repeated property appears 140 times. These high-repeat lots are likely large condo complexes where each unit sale is recorded under the same tax lot. Depending on the modeling goal, these may need to be deduplicated or aggregated to avoid biasing the model toward a handful of properties.
+**Duplicate and repeat records.** There are 1,003 exact duplicate rows that appear to be ETL errors (@tbl-duplicates). Beyond that, 35.9% of rows share a (`borough_x`, `block`, `lot`) key with at least one other row, and the most-repeated property appears 140 times (@tbl-repeat-props). These high-repeat lots are likely large condo complexes where each unit sale is recorded under the same tax lot. Depending on the modeling goal, these may need to be deduplicated or aggregated to avoid biasing the model toward a handful of properties.
 
-**Collinearity and redundant features.** `building_age` is perfectly derivable from `yearbuilt` and should be dropped. `unitsres` and `unitstotal` carry essentially the same information since the vast majority of properties are purely residential. The three area columns (`bldgarea`, `resarea`, `comarea`) are tightly correlated, but the gap between `bldgarea` and `resarea` + `comarea` in ~2.3% of rows reflects legitimate non-residential, non-commercial space (lobbies, garages, storage). A ratio feature like `commercial_fraction = comarea / bldgarea` would capture the useful signal without the collinearity.
+**Collinearity and redundant features.** `building_age` is perfectly derivable from `yearbuilt` and should be dropped. `unitsres` and `unitstotal` carry essentially the same information since the vast majority of properties are purely residential. The three area columns (`bldgarea`, `resarea`, `comarea`) are tightly correlated (@tbl-correlations), but the gap between `bldgarea` and `resarea` + `comarea` in ~2.3% of rows reflects legitimate non-residential, non-commercial space (lobbies, garages, storage), as confirmed in @tbl-area-checks. A ratio feature like `commercial_fraction = comarea / bldgarea` would capture the useful signal without the collinearity.
 
 ## Misc
 
-Due to the high usability of the housing dataset, we will likely add a subway station dataset tp add more complexity and give a stronger analysis, where we use the proximity to subway stations to predict/analyze housing prices. 
+Due to the high usability of the housing dataset, we will likely add a subway station dataset to add more complexity and give a stronger analysis, where we use the proximity to subway stations to predict/analyze housing prices. 
 
 ### External data: subway proximity features
 
 ```{r}
 #| echo: FALSE
-#| label: subway-features
+#| label: subway-setup
 
-library(tidyverse)
 library(geosphere)
-library(knitr)
 
 housing <- read_csv("data/nyc_housing_base.csv")
 stations <- read_csv("data/subway_stations.csv")
 
-# extract station coordinates as a matrix (lon, lat order for geosphere)
 station_coords <- stations |>
   select(lon = gtfs_longitude, lat = gtfs_latitude) |>
   as.matrix()
 
-# for each housing row, compute distance to nearest station and count nearby stations
 housing <- housing |>
   mutate(
     dist_to_nearest_subway_mi = map2_dbl(longitude, latitude, \(lon, lat) {
@@ -386,8 +439,13 @@ housing <- housing |>
       sum(dists * 0.000621371 <= 0.5)
     })
   )
+```
 
-# summary of new features
+```{r}
+#| echo: FALSE
+#| label: tbl-subway-dist
+#| tbl-cap: "Distance to Nearest Subway Station"
+
 housing |>
   summarise(
     `Min Distance (mi)`    = round(min(dist_to_nearest_subway_mi, na.rm = TRUE), 3),
@@ -396,7 +454,13 @@ housing |>
     `Max Distance (mi)`    = round(max(dist_to_nearest_subway_mi, na.rm = TRUE), 3)
   ) |>
   pivot_longer(everything(), names_to = "Statistic", values_to = "Value") |>
-  kable(caption = "Distance to Nearest Subway Station")
+  kable()
+```
+
+```{r}
+#| echo: FALSE
+#| label: tbl-subway-density
+#| tbl-cap: "Subway Stations Within 0.5 Miles"
 
 housing |>
   summarise(
@@ -406,15 +470,15 @@ housing |>
     `Max Stations`    = max(n_stations_within_half_mi, na.rm = TRUE)
   ) |>
   pivot_longer(everything(), names_to = "Statistic", values_to = "Value") |>
-  kable(caption = "Subway Stations Within 0.5 Miles")
+  kable()
 ```
 
 ```{r}
 #| echo: FALSE
-#| label: subway-plots
+#| label: fig-subway-proximity
 #| fig-width: 10
 #| fig-height: 4
-#| fig-cap: "Relationship between subway proximity and sale price"
+#| fig-cap: "Relationship between subway proximity and sale price."
 
 p1 <- ggplot(housing, aes(x = dist_to_nearest_subway_mi, y = sale_price)) +
   geom_point(alpha = 0.1, size = 0.5) +
@@ -435,5 +499,4 @@ p2 <- ggplot(housing, aes(x = factor(pmin(n_stations_within_half_mi, 10)),
 gridExtra::grid.arrange(p1, p2, ncol = 2)
 ```
 
-Two spatial features were engineered from the MTA Subway Stations dataset (496 stations, sourced from data.ny.gov). For each property, `dist_to_nearest_subway_mi` computes the Haversine distance to the closest station, and `n_stations_within_half_mi` counts how many stations fall within a half-mile radius: a metric for transit accessibility and neighborhood density. Properties in subway-dense areas of Manhattan and downtown Brooklyn tend to command higher prices, while the relationship flattens in car-dependent areas of Staten Island and eastern Queens where subway coverage is sparse.
-
+Two spatial features were engineered from the MTA Subway Stations dataset (496 stations, sourced from data.ny.gov). As summarized in @tbl-subway-dist and @tbl-subway-density, for each property `dist_to_nearest_subway_mi` computes the Haversine distance to the closest station, and `n_stations_within_half_mi` counts how many stations fall within a half-mile radius, a metric for transit accessibility and neighborhood density. @fig-subway-proximity shows that properties in subway-dense areas of Manhattan and downtown Brooklyn tend to command higher prices, while the relationship flattens in car-dependent areas of Staten Island and eastern Queens where subway coverage is sparse.
