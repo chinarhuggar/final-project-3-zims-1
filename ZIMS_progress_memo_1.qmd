@@ -1,5 +1,5 @@
 ---
-title: "Progress Memo 1"
+title: "Predicting NYC Housing Prices: Progress Memo 1"
 subtitle: |
   | Final Project 
   | Data Science 3 with R (STAT 301-3)
