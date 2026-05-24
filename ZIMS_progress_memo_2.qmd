@@ -1,0 +1,51 @@
+---
+title: "Predicting NYC Housing Prices: Progress Memo 1"
+subtitle: |
+  | Final Project 
+  | Data Science 3 with R (STAT 301-3)
+author:
+  - name: Steven Yang
+  - name: Zalal Ahmad
+  - name: Mathieu Rojas Egoavil
+  - name: Isaac Rhee
+
+date: today
+
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-depth: 4
+    toc-location: left
+    embed-resources: true
+    code-fold: false
+    link-external-newwindow: true
+
+execute:
+  warning: false
+
+from: markdown+emoji
+reference-location: margin
+citation-location: margin 
+---
+
+
+::: {.callout-tip icon=false}
+
+## GitHub Repo Link
+
+[GitHub Repo](https://github.com/stat301-3-2026-spring/final-project-3-zims-1)
+
+:::
+
+## Analysis Plan
+
+**mention assessment metric, models**
+
+**include basic predictive models**
+
+## Issues and Concerns
+
+
+
+## Next Steps
