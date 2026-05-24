@@ -4,6 +4,7 @@
 # load libraries
 library(tidyverse)
 library(tidymodels)
+library(geosphere)
 
 tidymodels_prefer()
 
@@ -12,16 +13,37 @@ housing <- read_csv("data/nyc_housing_base.csv") |>
   janitor::clean_names()
 
 
-subway <- read_csv("data/subway_stations.csv") |>
-  janitor::clean_names()
+stations <- read_csv("data/subway_stations.csv")
 
 # data cleaning
 
 housing <- housing |>
   mutate(
-    price = log_price,
+    sale_price = log(sale_price),
     borough_y = as.factor(borough_y),
     landuse = as.factor(landuse),
-    bldgclass = as.factor(bldgclass)
+    bldgclass = as.factor(bldgclass),
+    commercial_share = comarea / bldgarea
   ) |>
-  select(-borough_x, yearbuilt, unitstotal, resarea) # multicollinearity
+  select(-borough_x, building_age, unitstotal, resarea, comarea) # multicollinearity
+
+# integrating housing & subway data (from PM1)
+
+station_coords <- stations |>
+  select(lon = gtfs_longitude, lat = gtfs_latitude) |>
+  as.matrix()
+
+housing <- housing |>
+  mutate(
+    dist_to_nearest_subway_mi = map2_dbl(longitude, latitude, \(lon, lat) {
+      dists <- distHaversine(c(lon, lat), station_coords)
+      min(dists) * 0.000621371
+    }),
+    n_stations_within_half_mi = map2_int(longitude, latitude, \(lon, lat) {
+      dists <- distHaversine(c(lon, lat), station_coords)
+      sum(dists * 0.000621371 <= 0.5)
+    })
+  )
+
+# write to processed data folder
+save(housing, file = "data/processed/housing_cleaned.rda")
