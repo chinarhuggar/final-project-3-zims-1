@@ -1,11 +1,8 @@
 # STAT 301-3 Final Project
-# Script 06 Model Comparison
-
+# Script 08 Final Model Training & Analysis
 
 # load libraries
 library(tidyverse)
 library(tidymodels)
 
 tidymodels_prefer()
-
-# load tuned objects
