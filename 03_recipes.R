@@ -32,7 +32,11 @@ complex_rec_check <- complex_rec |>
 
 # baseline tree recipe
 baseline_tree_rec <- recipe(sale_price ~ ., data = housing_train) |>
-  step_rm()
+  step_rm() |>
+  step_impute_mode(all_nominal_predictors()) |>
+  step_impute_mean(all_numeric_predictors()) |>
+  step_dummy(all_nominal_predictors(), one_hot = TRUE) |>
+  step_zv(all_predictors())
 
 baseline_tree_rec_check <- baseline_tree_rec |>
   prep() |>
