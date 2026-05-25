@@ -12,7 +12,12 @@ load("data/processed/housing_train.rda")
 
 # baseline recipe
 baseline_rec <- recipe(sale_price ~ ., data = housing_train) |>
-  step_rm()
+  step_rm() |>
+  step_impute_mode(all_nominal_predictors()) |>
+  step_impute_mean(all_numeric_predictors()) |>
+  step_dummy(all_nominal_predictors()) |>
+  step_zv(all_predictors()) |>
+  step_normalize(all_predictors())
 
 baseline_rec_check <- baseline_rec |>
   prep() |>
