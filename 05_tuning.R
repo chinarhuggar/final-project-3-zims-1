@@ -13,6 +13,25 @@ num_cores <- parallel::detectCores(logical = FALSE) / 2
 plan(multisession, workers = num_cores)
 
 # load data
-
+load("data/processed/housing_folds.rda")
 
 # load model workflows
+load("results/workflows/lasso_wflow.rda")
+
+# create metric set
+housing_metrics <- metric_set(rmse, rsq)
+
+# set tuning grids
+lasso_grid <- grid_regular(penalty(range = c(-4,0)), levels = 10)
+
+lasso_tuned <- tune_grid(
+  lasso_wflow,
+  resamples = housing_folds,
+  grid = lasso_grid,
+  control = control_grid(save_workflow = TRUE),
+  metrics = housing_metrics
+)
+
+# write out tuned objects
+save(lasso_tuned, file = "results/tuned_results/lasso_tuned.rda")
+
