@@ -11,14 +11,14 @@ tidymodels_prefer()
 lapply(list.files("recipes", full.names = TRUE), load, .GlobalEnv) 
 
 # model specifications
-baseline_spec <- linear_reg() |>
+lm_spec <- linear_reg() |>
   set_mode("regression") |>
   set_engine("lm")
 
 # model workflows
-baseline_wflow <- workflow() |>
+lm_wflow <- workflow() |>
   add_recipe(baseline_rec) |>
-  add_model(baseline_spec)
+  add_model(lm_spec)
 
 # write out model workflows
-save(baseline_wflow, file = "results/workflows/baseline_wflow.rda")
+save(lm_wflow, file = "results/workflows/lm_wflow.rda")
