@@ -23,12 +23,12 @@ baseline_rec_check <- baseline_rec |>
   prep() |>
   bake(new_data = NULL)
 
-# complex recipe
-complex_rec <- recipe(sale_price ~., data = housing_train) |>
-  
-complex_rec_check <- complex_rec |>
-  prep() |>
-  bake(new_data = NULL)
+# # complex recipe
+# complex_rec <- recipe(sale_price ~., data = housing_train) |>
+#   
+# complex_rec_check <- complex_rec |>
+#   prep() |>
+#   bake(new_data = NULL)
 
 # baseline tree recipe
 baseline_tree_rec <- recipe(sale_price ~ ., data = housing_train) |>
@@ -42,15 +42,15 @@ baseline_tree_rec_check <- baseline_tree_rec |>
   prep() |>
   bake(new_data = NULL)
 
-# complex tree recipe
-complex_tree_rec <- recipe(sale_price ~., data = housing_train) |>
-  
-complex_tree_rec_check <- complex_tree_rec |>
-  prep() |>
-  bake(new_data = NULL)
+# # complex tree recipe
+# complex_tree_rec <- recipe(sale_price ~., data = housing_train) |>
+#   
+# complex_tree_rec_check <- complex_tree_rec |>
+#   prep() |>
+#   bake(new_data = NULL)
 
 # write out recipes
 save(baseline_rec, file = "recipes/baseline_rec.rda")
-save(complex_rec, file = "recipes/complex_rec.rda")
+# save(complex_rec, file = "recipes/complex_rec.rda")
 save(baseline_tree_rec, file = "recipes/baseline_tree_rec.rda")
-save(complex_tree_rec, file = "recipes/complex_tree_rec.rda")
+# save(complex_tree_rec, file = "recipes/complex_tree_rec.rda")
