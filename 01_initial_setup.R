@@ -45,5 +45,17 @@ housing <- housing |>
     })
   )
 
+set.seed(320)
+
+housing_split <- initial_split(housing, prop = 0.8, strata = sale_price)
+
+housing_train <- training(housing_split)
+housing_test <- testing(housing_split)
+
+housing_folds <- vfold_cv(housing_train, v = 5, repeats = 3, strata = sale_price)
+
 # write to processed data folder
 save(housing, file = "data/processed/housing_cleaned.rda")
+save(housing_train, file = "data/processed/housing_train.rda")
+save(housing_test, file = "data/processed/housing_test.rda")
+save(housing_folds, file = "data/processed/housing_folds.rda")
