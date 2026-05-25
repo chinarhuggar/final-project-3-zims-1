@@ -19,10 +19,10 @@ load("data/processed/housing_folds.rda")
 load("results/workflows/lasso_wflow.rda")
 
 # create metric set
-housing_metrics <- metric_set(rmse, rsq)
+housing_metrics <- metric_set(rmse, mae)
 
 # set tuning grids
-lasso_grid <- grid_regular(penalty(range = c(-4,0)), levels = 10)
+lasso_grid <- grid_regular(penalty(range = c(-4,0)), levels = 50)
 
 lasso_tuned <- tune_grid(
   lasso_wflow,
