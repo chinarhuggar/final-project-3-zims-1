@@ -25,7 +25,7 @@ housing <- housing |>
     bldgclass = as.factor(bldgclass),
     commercial_share = comarea / bldgarea
   ) |>
-  select(-borough_x, building_age, unitstotal, resarea, comarea) # multicollinearity
+  select(-borough_x, -building_age, -unitstotal, -resarea, -comarea) # multicollinearity
 
 # integrating housing & subway data (from PM1)
 
