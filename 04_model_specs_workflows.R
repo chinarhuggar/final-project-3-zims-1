@@ -19,6 +19,14 @@ lasso_spec <- linear_reg(penalty = tune(), mixture = 1) |>
   set_mode("regression") |>
   set_engine("glmnet")
 
+en_spec <- linear_reg(penalty = tune(), mixture = tune()) |>
+  set_mode("regression") |>
+  set_engine("glmnet")
+
+mars_spec <- mars(num_terms = tune(), prod_degree = tune()) |>
+  set_mode("regression") |>
+  set_engine("earth")
+
 # model workflows
 lm_wflow <- workflow() |>
   add_recipe(baseline_rec) |>
@@ -28,7 +36,16 @@ lasso_wflow <- workflow() |>
   add_recipe(baseline_rec) |>
   add_model(lasso_spec)
 
+en_wflow <- workflow() |>
+  add_recipe(baseline_rec) |>
+  add_model(en_spec)
+
+mars_wflow <- workflow() |>
+  add_recipe(baseline_tree_rec) |>
+  add_model(mars_spec)
 
 # write out model workflows
 save(lm_wflow, file = "results/workflows/lm_wflow.rda")
 save(lasso_wflow, file = "results/workflows/lasso_wflow.rda")
+save(en_wflow, file = "results/workflows/en_wflow.rda")
+save(mars_wflow, file = "results/workflows/mars_wflow.rda")
