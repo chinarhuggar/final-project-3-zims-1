@@ -1,5 +1,5 @@
 ---
-title: "Predicting NYC Housing Prices: Progress Memo 1"
+title: "Predicting NYC Housing Prices: Progress Memo 2"
 subtitle: |
   | Final Project 
   | Data Science 3 with R (STAT 301-3)
@@ -40,9 +40,46 @@ citation-location: margin
 
 ## Analysis Plan
 
-**mention assessment metric, models**
+### Data Splitting
 
-**include basic predictive models**
+The dataset (34,439 records) was split 80/20 into training and test sets, stratified on the log-transformed sale price to preserve the outcome distribution. The training set is resampled using 5-fold cross-validation with 3 repeats (15 total folds) for model tuning and selection.
+
+### Recipes
+
+Two preprocessing recipes are used depending on model type:
+
+- **Baseline recipe** (`baseline_rec`): mode/mean imputation, dummy encoding, zero-variance filter, normalization. Used for linear and penalized regression models.
+- **Baseline tree recipe** (`baseline_tree_rec`): mode/mean imputation, one-hot encoding, zero-variance filter, no normalization. Used for tree-based and nonparametric models.
+
+### Assessment Metric
+
+Primary metric: **RMSE** on the log-transformed sale price scale. Lower is better. RMSE is interpretable in the same units as the outcome and penalizes large errors more heavily than MAE, which is appropriate given the variance in NYC housing prices. MAE is tracked as a secondary metric.
+
+### Models
+
+We plan to fit at least 9 models across the following types:
+
+| Model | Type | Recipe |
+|---|---|---|
+| OLS Linear Regression | Baseline | `baseline_rec` |
+| LASSO | Penalized regression | `baseline_rec` |
+| Elastic Net | Penalized regression | `baseline_rec` |
+| MARS | Nonparametric | `baseline_tree_rec` |
+| SVM (RBF kernel) | Support vector machine | `baseline_rec` |
+| Single-layer neural network | Neural network | `baseline_rec` |
+| Random Forest | Ensemble | `baseline_tree_rec` |
+| Boosted Trees (XGBoost) | Ensemble | `baseline_tree_rec` |
+| K-Nearest Neighbors | Nonparametric | `baseline_rec` |
+
+Models in progress: OLS, LASSO, Elastic Net, and MARS are tuned/fitted. SVM, neural network, random forest, boosted trees, and KNN are planned for the next phase.
+
+### Baseline Results
+
+```{r, echo = FALSE}
+library(tidyverse)
+load("results/model_comparison.rda")
+knitr::kable(model_comparison, digits = 4, caption = "Cross-validated RMSE: Initial Models")
+```
 
 ## Issues and Concerns
 
