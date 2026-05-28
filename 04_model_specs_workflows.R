@@ -25,7 +25,26 @@ en_spec <- linear_reg(penalty = tune(), mixture = tune()) |>
 
 mars_spec <- mars(num_terms = tune(), prod_degree = tune()) |>
   set_mode("regression") |>
-  set_engine("earth")
+  set_engine("earth") 
+
+rf_spec <- rand_forest(
+  mtry  = tune(),   # number of predictors randomly sampled at each split
+  trees = tune(),   # number of trees in the ensemble
+  min_n = tune()    # minimum node size
+) |>
+  set_mode("regression") |>
+  set_engine("ranger")
+
+bt_spec <- boost_tree(
+  mtry          = tune(),   # fraction of predictors sampled per tree
+  trees         = tune(),   # number of boosting rounds
+  min_n         = tune(),   # minimum node size
+  tree_depth    = tune(),   # max tree depth
+  learn_rate    = tune(),   # shrinkage / step size
+  loss_reduction = tune()   # min loss reduction to split (gamma)
+) |>
+  set_mode("regression") |>
+  set_engine("xgboost")
 
 # model workflows
 lm_wflow <- workflow() |>
@@ -42,10 +61,20 @@ en_wflow <- workflow() |>
 
 mars_wflow <- workflow() |>
   add_recipe(baseline_tree_rec) |>
-  add_model(mars_spec)
+  add_model(mars_spec) 
+
+rf_wflow <- workflow() |>
+  add_recipe(baseline_tree_rec) |>
+  add_model(rf_spec)
+
+bt_wflow <- workflow() |>
+  add_recipe(baseline_tree_rec) |>
+  add_model(bt_spec)
 
 # write out model workflows
 save(lm_wflow, file = "results/workflows/lm_wflow.rda")
 save(lasso_wflow, file = "results/workflows/lasso_wflow.rda")
 save(en_wflow, file = "results/workflows/en_wflow.rda")
 save(mars_wflow, file = "results/workflows/mars_wflow.rda")
+save(rf_wflow, file = "results/workflows/rf_wflow.rda")
+save(bt_wflow, file = "results/workflows/bt_wflow.rda")
