@@ -53,23 +53,23 @@ Two preprocessing recipes are used depending on model type:
 
 ### Assessment Metric
 
-Primary metric: **RMSE** on the log-transformed sale price scale. Lower is better. RMSE is interpretable in the same units as the outcome and penalizes large errors more heavily than MAE, which is appropriate given the variance in NYC housing prices. MAE is tracked as a secondary metric.
+Primary metric: **RMSE** on the log-transformed sale price scale. Lower is better. RMSE penalizes large errors more heavily than MAE, which is appropriate given the variance in NYC housing prices. MAE is tracked as a secondary metric.
 
 ### Models
 
 We plan to fit at least 9 models across the following types:
 
-| Model | Type | Recipe |
+| Model | Type |
 |---|---|---|
-| OLS Linear Regression | Baseline | `baseline_rec` |
-| LASSO | Penalized regression | `baseline_rec` |
-| Elastic Net | Penalized regression | `baseline_rec` |
-| MARS | Nonparametric | `baseline_tree_rec` |
-| SVM (RBF kernel) | Support vector machine | `baseline_rec` |
-| Single-layer neural network | Neural network | `baseline_rec` |
-| Random Forest | Ensemble | `baseline_tree_rec` |
-| Boosted Trees (XGBoost) | Ensemble | `baseline_tree_rec` |
-| K-Nearest Neighbors | Nonparametric | `baseline_rec` |
+| OLS Linear Regression | Baseline 
+| LASSO | Penalized regression 
+| Elastic Net | Penalized regression 
+| MARS | Nonparametric 
+| SVM (RBF kernel) | Support vector machine 
+| Single-layer neural network | Neural network 
+| Random Forest | Ensemble 
+| Boosted Trees (XGBoost) | Ensemble 
+| K-Nearest Neighbors | Nonparametric 
 
 Models in progress: OLS, LASSO, Elastic Net, and MARS are tuned/fitted. SVM, neural network, random forest, boosted trees, and KNN are planned for the next phase.
 
@@ -78,11 +78,14 @@ Models in progress: OLS, LASSO, Elastic Net, and MARS are tuned/fitted. SVM, neu
 ```{r, echo = FALSE}
 library(tidyverse)
 load("results/model_comparison.rda")
-knitr::kable(model_comparison, digits = 4, caption = "Cross-validated RMSE: Initial Models")
+knitr::kable(model_comparison, digits = 4, caption = "Cross-validated Log RMSE: Initial Models")
 ```
 
 ## Issues and Concerns
 
+The first issue we want to address is converting the RMSE which is currently calculated on the log scale back to the original sale price scale. This will allow us to interpret the RMSE in terms of actual dollars, which is more meaningful. Further, while our models have ran, there may be mistakes in the cleaning script that we need to fix to drastically improve model performance. 
 
 
 ## Next Steps
+
+The next step we would like to take is to improve our cleaning script and create more complex recipes to better preprocess the data. These will likely include more complex imputation and additional preprocessing steps such as interaction terms. Then, we plan to fit the remaining models (SVM, neural network, random forest, boosted trees, and KNN) and compare their performance to the initial models, tuning the hyperparameters of all appropriate models to optimize their performance.
