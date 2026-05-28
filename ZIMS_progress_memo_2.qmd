@@ -48,8 +48,8 @@ The dataset (34,439 records) was split 80/20 into training and test sets, strati
 
 Two preprocessing recipes are used depending on model type:
 
-- **Baseline recipe** (`baseline_rec`): mode/mean imputation, dummy encoding, zero-variance filter, normalization. Used for linear and penalized regression models.
-- **Baseline tree recipe** (`baseline_tree_rec`): mode/mean imputation, one-hot encoding, zero-variance filter, no normalization. Used for tree-based and nonparametric models.
+- **Baseline recipe**: mode/mean imputation, dummy encoding, zero-variance filter, normalization. Used for linear and penalized regression models.
+- **Baseline tree recipe**: mode/mean imputation, one-hot encoding, zero-variance filter, no normalization. Used for tree-based and nonparametric models.
 
 ### Assessment Metric
 
