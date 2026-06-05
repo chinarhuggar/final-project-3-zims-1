@@ -20,11 +20,11 @@ load("data/processed/housing_folds.rda")
 load("results/workflows/lm_wflow.rda")
 
 # fit models
-fit_folds_lm <- fit_resamples(
+lm_fit <- fit_resamples(
   lm_wflow,
   resamples = housing_folds,
   control = control_resamples(save_workflow = TRUE)
 )
 
 # write out fitted objects
-save(fit_folds_lm, file = "results/fitted_results/fold_fits_lm.rda")
+save(lm_fit, file = "results/fitted_results/lm_fit.rda")

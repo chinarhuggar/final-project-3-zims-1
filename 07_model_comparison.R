@@ -8,11 +8,11 @@ library(tidymodels)
 tidymodels_prefer()
 
 # load fitted and tuned objects
-load("results/fitted_results/fold_fits_lm.rda")
+load("results/fitted_results/lm_fit.rda")
 load("results/tuned_results/lasso_tuned.rda")
 
 # OLS Metrics
-lm_metrics <- collect_metrics(fit_folds_lm)
+lm_metrics <- collect_metrics(lm_fit)
 
 lm_rmse_info <- lm_metrics |> 
   filter(.metric == "rmse")

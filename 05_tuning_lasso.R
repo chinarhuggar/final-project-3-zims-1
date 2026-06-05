@@ -12,6 +12,9 @@ tidymodels_prefer()
 num_cores <- parallel::detectCores(logical = FALSE) / 2
 plan(multisession, workers = num_cores)
 
+# seed
+set.seed(32)
+
 # load data
 load("data/processed/housing_folds.rda")
 
