@@ -61,6 +61,14 @@ svm_radial_spec <- svm_rbf(
 ) |>
   set_engine("kernlab")
 
+nn_spec <- mlp(
+  mode = "regression",
+  hidden_units = tune(),
+  penalty = tune(),      
+  epochs = tune()
+) |>
+  set_engine("nnet")
+
 # model workflows
 lm_wflow <- workflow() |>
   add_recipe(baseline_rec) |>
@@ -94,6 +102,10 @@ svm_radial_wflow <- workflow() |>
   add_recipe(baseline_rec) |>
   add_model(svm_radial_spec)
 
+nn_wflow <- workflow() |>
+  add_recipe(baseline_rec) |>
+  add_model(nn_spec)
+
 # write out model workflows
 save(lm_wflow, file = "results/workflows/lm_wflow.rda")
 save(lasso_wflow, file = "results/workflows/lasso_wflow.rda")
@@ -103,3 +115,4 @@ save(rf_wflow, file = "results/workflows/rf_wflow.rda")
 save(bt_wflow, file = "results/workflows/bt_wflow.rda")
 save(svm_poly_wflow, file = "results/workflows/svm_poly_wflow.rda")
 save(svm_radial_wflow, file = "results/workflows/svm_radial_wflow.rda")
+save(nn_wflow, file = "results/workflows/nn_wflow.rda")
