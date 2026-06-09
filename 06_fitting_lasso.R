@@ -24,7 +24,7 @@ best_lasso <- select_best(lasso_tuned, metric = "rmse")
 
 lasso_final_wflow <- finalize_workflow(
   extract_workflow(lasso_tuned),
-  best_en
+  best_lasso
 )
 
 # fit finalized workflow on full training set
