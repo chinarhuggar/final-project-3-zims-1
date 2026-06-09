@@ -67,7 +67,7 @@ nn_spec <- mlp(
   penalty = tune(),      
   epochs = tune()
 ) |>
-  set_engine("nnet")
+  set_engine("nnet", MaxNWts = 5000)
 
 # model workflows
 lm_wflow <- workflow() |>

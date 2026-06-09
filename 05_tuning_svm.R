@@ -21,7 +21,8 @@ load("data/processed/housing_train.rda")
 
 # subsample for tuning only — final fit still uses full housing_train
 set.seed(320)
-housing_tune <- housing_train |> slice_sample(prop = 0.3)
+tune_split <- initial_split(housing_train, prop = 0.3, strata = sale_price)
+housing_tune <- training(tune_split)
 housing_folds_tune <- vfold_cv(housing_tune, v = 5, repeats = 3, strata = sale_price)
 
 # load model workflows
