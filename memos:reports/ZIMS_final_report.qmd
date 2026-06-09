@@ -1,0 +1,445 @@
+---
+title: "Predicting NYC Residential Sale Prices from Property and Transit Features"
+subtitle: |
+  | Final Project 
+  | Data Science 3 with R (STAT 301-3)
+author:
+  - name: Steven Yang
+  - name: Zalal Ahmad
+  - name: Mathieu Rojas Egoavil
+  - name: Isaac Rhee
+
+date: today
+
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-depth: 4
+    toc-location: left
+    embed-resources: true
+    code-fold: false
+    link-external-newwindow: true
+
+execute:
+  warning: false
+
+from: markdown+emoji
+reference-location: margin
+citation-location: margin 
+---
+
+```{r}
+#| label: setup
+#| include: false
+
+library(tidyverse)
+library(knitr)
+library(tidymodels)
+library(stacks)
+
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+tidymodels_prefer()
+
+# cleaned data & training data
+load("data/processed/housing_cleaned.rda")   # housing (sale_price is logged)
+load("data/processed/housing_train.rda")      # housing_train
+
+# EDA summaries
+load("results/eda/response_summary.rda")
+load("results/eda/missing_summary.rda")
+load("results/eda/cat_cardinality.rda")
+load("results/eda/numeric_skew.rda")
+
+# model results
+load("results/model_comparison.rda")                       # model_comparison
+load("results/stack/housing_stack_blend.rda")               # housing_stack_blend
+load("results/stack/stack_candidate_times.rda")             # stack_candidate_times
+load("results/stack/stack_eval_metrics.rda")                # stack_eval_metrics
+load("results/stack/final_comparison_wide.rda")             # final_comparison_wide
+load("results/stack/stack_test_predictions.rda")            # stack_preds
+```
+
+
+::: {.callout-tip icon=false}
+
+## GitHub Repo Link
+
+[Final Project GitHub Repo Link](https://github.com/stat301-3-2026-spring/final-project-3-zims-1)
+
+:::
+
+
+## Introduction
+
+New York City has one of the most expensive and one of the least transparent residential real-estate markets in the United States. Prices vary enormously across the five boroughs and even between neighboring blocks, driven by a mix of building characteristics, location, and access to amenities. For a prospective buyer, seller, or analyst, being able to estimate a property's sale price from readily available characteristics is incredibly useful: it supports fair pricing, flags over- and under-valued listings, and helps quantify how much specific features (an extra floor, a different building class, a subway stop around the corner, etc.) are worth in dollar terms.
+
+The objective of this project is to build a regression model that predicts the sale price of a NYC property from its physical characteristics, location, and transit accessibility, and to understand which features drive price variation across the boroughs. We treat this as a supervised regression problem on a continuous outcome. We afford special attention to transit access, a well-documented driver of NYC property values that is absent from the base dataset, by engineering subway-proximity features from an external MTA dataset.
+
+This project uses two data sources, described in detail below: a Kaggle dataset of NYC property sales and the official MTA Subway Stations dataset, joined spatially to capture transit accessibility.
+
+
+## Data Overview
+
+This project uses two datasets:
+
+**Primary dataset: NYC Housing Prices** ([Kaggle](https://www.kaggle.com/datasets/ishank2005/nyc-housing-prices-csv/data)). This dataset contains 34,439 property sale records across all five NYC boroughs with 19 variables. Features include sale metadata (`sale_price`, `borough_x`, `block`, `lot`, `zip_code`), building characteristics (`yearbuilt`, `building_age`, `bldgarea`, `resarea`, `comarea`, `lotarea`, `numfloors`, `unitsres`, `unitstotal`, `bldgclass`, `landuse`), and geolocation (`latitude`, `longitude`). A second borough column, `borough_y`, encodes the property's physical location as a two-letter abbreviation. The target variable is `sale_price`, a continuous numeric outcome. 
+
+**External dataset: MTA Subway Stations** ([data.ny.gov](https://data.ny.gov/Transportation/MTA-Subway-Stations/39hk-dx4f)). This is an official MTA dataset listing all 496 subway and Staten Island Railway stations with latitude/longitude coordinates, borough, daytime routes served, station structure type, and ADA accessibility status. We join this to the housing data spatially, computing Haversine distances between each property and all stations, to engineer two features: `dist_to_nearest_subway_mi` and `n_stations_within_half_mi`. These capture transit accessibility, a well-documented driver of property values in NYC, and add complexity beyond the base dataset's high usability score.
+
+### The response variable
+
+```{r}
+#| label: tbl-response-summary
+#| tbl-cap: "Sale price summary on the original (dollar) and modeling (log) scales, full dataset."
+
+tibble(
+  Statistic = c("Minimum", "Median", "Mean", "Maximum", "Std. dev (log)", "Skewness (dollar)"),
+  `Dollar scale` = c(
+    scales::dollar(exp(response_summary$min_log)),
+    scales::dollar(exp(response_summary$median_log)),
+    "$1,171,832",
+    scales::dollar(exp(response_summary$max_log)),
+    "—",
+    "3.29"
+  ),
+  `Log scale` = c(
+    round(response_summary$min_log, 2),
+    round(response_summary$median_log, 2),
+    round(response_summary$mean_log, 2),
+    round(response_summary$max_log, 2),
+    round(response_summary$sd_log, 3),
+    round(response_summary$skew_log, 3)
+  )
+) |>
+  kable()
+```
+
+```{r}
+#| label: fig-response-dist
+#| fig-width: 10
+#| fig-height: 4
+#| fig-cap: "Distribution of sale price on the raw dollar scale (left) and after log transformation (right), full dataset."
+
+p1 <- ggplot(housing, aes(x = exp(sale_price))) +
+  geom_histogram(bins = 50, fill = "skyblue", color = "white", linewidth = 0.2) +
+  scale_x_log10(labels = scales::dollar_format(scale = 1e-6, suffix = "M")) +
+  labs(x = "Sale Price (log10 axis)", y = "Count", title = "Raw Sale Price") +
+  theme_minimal()
+
+p2 <- ggplot(housing, aes(x = sale_price)) +
+  geom_histogram(bins = 50, fill = "skyblue", color = "white", linewidth = 0.2) +
+  labs(x = "log(Sale Price)", y = "Count", title = "Log-Transformed Sale Price") +
+  theme_minimal()
+
+gridExtra::grid.arrange(p1, p2, ncol = 2)
+```
+
+The response variable, `sale_price`, ranges from \$11,863 to \$9,995,000 with a median of \$825,000 and a mean of \$1.17M (@tbl-response-summary). The raw distribution is heavily right-skewed (skewness 3.29): a handful of multi-million-dollar commercial and multifamily sales pull the mean far above the median. A log transformation almost entirely corrects this: the log scale is close to symmetric (skewness −0.05, mean ≈ median ≈ 13.6), as shown in @fig-response-dist. We therefore model `log(sale_price)` throughout. This is standard practice for price prediction: it stabilizes variance, limits the leverage of extreme sales, and turns multiplicative effects (an extra floor multiplies price by some factor) into additive ones. Critically, the minimum sale price of \$11,863 confirms there are no \$0 or nominal "deed-transfer" records, so the log transform introduces no infinite or undefined values.
+
+### Missingness and categorical balance
+
+```{r}
+#| label: tbl-missingness
+#| tbl-cap: "Variables with missing values (full dataset). All other variables are complete."
+
+missing_summary |>
+  filter(n_missing > 0) |>
+  transmute(
+    Variable = variable,
+    `N missing` = n_missing,
+    `% missing` = scales::percent(pct_missing, accuracy = 0.01)
+  ) |>
+  kable()
+```
+
+```{r}
+#| label: tbl-cardinality
+#| tbl-cap: "Categorical predictors: number of levels and share held by the most common level (full dataset)."
+
+cat_cardinality |>
+  transmute(
+    Variable = variable,
+    `N levels` = n_levels,
+    `Most common level` = top_level,
+    `Share of most common` = scales::percent(top_level_share, accuracy = 0.1)
+  ) |>
+  kable()
+```
+
+Missingness is minimal across the dataset (@tbl-missingness): the most affected variable, `commercial_share`, is missing for only 0.55% of records, and every other variable is missing for under 0.2%. This light, scattered missingness is well suited to simple imputation in the recipe rather than row deletion. Among the categorical predictors (@tbl-cardinality), `borough_y` (5 levels) and `landuse` (12 levels) are manageable, but `bldgclass` has 113 levels with the most common holding only 19% of records, a high-cardinality field that produces many sparse dummy columns and is a candidate for level-collapsing in feature engineering.
+
+A more detailed EDA, including numeric-predictor distributions, skewness, correlations, relationship plots, and the subway-proximity analysis, appears in the [Appendix: EDA]. All relationship exploration was conducted on the training set only; the response, missingness, and class-balance checks above use the full dataset, which is permitted because they do not inform feature-engineering choices in a way that could leak test information.
+
+
+## Methods
+
+**Prediction problem.** This is a supervised regression problem with a continuous outcome, `log(sale_price)`.
+
+**Data splitting.** The 34,439 records were split 80/20 into a training set (27,550) and a test set (6,889), stratified on `log(sale_price)` to preserve the outcome distribution across both sets. The test set was held out entirely until final model evaluation. For tuning and model selection, the training set was resampled with 5-fold cross-validation repeated 3 times (15 resamples), again stratified on the outcome.
+
+**Feature engineering and recipes.** Two preprocessing recipes were used depending on model family (@tbl-models):
+
+- *Baseline recipe* (linear, penalized, SVM, and neural-network models): mode imputation for nominal predictors, mean imputation for numeric predictors, dummy encoding of categoricals, a zero-variance filter, and normalization of all predictors.
+- *Baseline tree recipe* (tree-based and MARS models): the same imputation and zero-variance filtering, one-hot encoding, and no normalization, since tree splits are scale-invariant.
+
+In addition to recipe-level preprocessing, two spatial features, distance to the nearest subway station and the count of stations within a half-mile, were engineered from the MTA dataset using Haversine distances. The target was log-transformed, and a `commercial_share` ratio feature was created to capture the useful signal in the correlated building-area columns without their collinearity.
+
+**Models.** Nine models were fit, spanning a baseline plus eight additional model types including the required SVM, MARS, single-layer neural network, and ensemble families (@tbl-models).
+
+```{r}
+#| label: tbl-models
+#| tbl-cap: "Models fit, their engines, the recipe used, and the hyperparameters tuned."
+
+tibble(
+  Model = c("OLS (baseline)", "Lasso", "Elastic Net", "MARS",
+            "Random Forest", "Boosted Tree", "SVM (polynomial)",
+            "SVM (radial)", "Neural Network"),
+  Engine = c("lm", "glmnet", "glmnet", "earth", "ranger", "xgboost",
+             "kernlab", "kernlab", "nnet"),
+  Recipe = c("Baseline", "Baseline", "Baseline", "Tree", "Tree", "Tree",
+             "Baseline", "Baseline", "Baseline"),
+  `Tuned hyperparameters` = c(
+    "none",
+    "penalty",
+    "penalty, mixture",
+    "num_terms, prod_degree",
+    "mtry, trees, min_n",
+    "mtry, trees, min_n, tree_depth, learn_rate, loss_reduction",
+    "cost, degree, scale_factor",
+    "cost, rbf_sigma",
+    "hidden_units, penalty, epochs"
+  )
+) |>
+  kable()
+```
+
+**Computational strategy.** Tuning the most expensive models (random forest, boosted tree, both SVMs, and the neural network) on the full training folds was computationally prohibitive. For these, hyperparameter tuning was performed on a 30% stratified subsample of the training set with its own 5×3 cross-validation; the selected hyperparameters were then fit on the *full* training set. The penalized linear models and MARS were tuned on the full folds. This distinction matters for interpretation and is flagged throughout: cross-validated errors from the subsample are slightly higher and noisier than they would be on full folds, so the two groups are not strictly comparable.
+
+**Assessment metric.** The primary selection metric is RMSE computed on the log scale; lower is better. RMSE penalizes large errors more heavily than MAE, which is appropriate given the wide spread of NYC prices. MAE is tracked as a secondary, more interpretable metric, and final performance is also reported on the original dollar scale.
+
+
+## Model Building & Selection
+
+Models were compared on cross-validated log-scale RMSE, with MAE as a secondary metric. @tbl-model-comparison shows the best cross-validated performance for each of the nine models, along with approximate computation time and the resampling basis.
+
+```{r}
+#| label: tbl-model-comparison
+#| tbl-cap: "Cross-validated performance of all nine initial models, ranked by log-scale RMSE. Resampling basis indicates whether tuning used the full folds or a 30% subsample."
+
+model_comparison |>
+  transmute(
+    Model = model,
+    RMSE = round(rmse, 4),
+    `RMSE SE` = round(rmse_se, 4),
+    MAE = round(mae, 4),
+    `Resampling basis` = resample_basis,
+    `Computation time` = comp_time_sec
+  ) |>
+  kable()
+```
+
+The results separate cleanly into three tiers. The **tree ensembles lead**: the boosted tree achieves the lowest RMSE (0.596), with random forest second (0.619). A **middle tier** of nonlinear models, radial SVM, MARS, the neural network, and the polynomial SVM, falls between roughly 0.67 and 0.70. The **linear family forms a floor**: OLS, lasso, and elastic net land at an identical RMSE of 0.704 and MAE of 0.495. That the three linear models are indistinguishable is itself informative — regularization bought essentially nothing over plain OLS, indicating the linear model was not overfitting and that the ceiling on linear performance is real. The gains came entirely from capturing nonlinearity, which the gradient-boosted trees did best.
+
+This ordering is not surprising for tabular real-estate data: price depends on interactions and nonlinear thresholds (a building-class effect that differs by borough, diminishing returns to area) that tree ensembles capture automatically but that linear models can only approximate. MARS is a useful anchor here — it is the one *nonlinear* model tuned on the full folds, and at 0.678 it already clears the linear floor, confirming that nonlinearity, not resampling differences, drives the gap. The one caveat to emphasize: the top-ranked models were tuned on the 30% subsample, so their true full-data performance is, if anything, slightly better than shown, which only strengthens the case for the tree ensembles. Future tuning of these models on the full folds would be the natural next refinement of the search itself.
+
+
+## Model Refinement
+
+For the refinement stage we selected the most promising and most *diverse* candidates from the initial stage and combined them into a **stacked ensemble** using the `stacks` framework. Stacking is a well-motivated refinement here for two reasons: the initial comparison showed several strong but distinct model families, and a stack can capture complementary strengths that no single model has. We selected five model types spanning the methodological spectrum: OLS (linear), elastic net (penalized linear), MARS (splines), random forest (bagging), and boosted tree (boosting). The two SVMs and the neural network were excluded primarily for computational cost, as kernel and network training on the full folds is expensive.
+
+Because stacking requires every member to be resampled on identical folds with saved out-of-sample predictions, the five candidates were re-tuned on a single unified 5-fold cross-validation of the full training set, itself a form of more robust, consistent tuning relative to the initial stage's mixed resampling. A LASSO meta-learner (`blend_predictions()`) then selected and weighted the members; members receiving zero weight were dropped.
+
+```{r}
+#| label: fig-stack-weights
+#| fig-width: 8
+#| fig-height: 5
+#| fig-cap: "Stacking coefficients (weights) assigned to the members retained by the meta-learner."
+
+autoplot(housing_stack_blend, type = "weights")
+```
+
+```{r}
+#| label: tbl-stack-times
+#| tbl-cap: "Computation time to tune/resample each stack candidate on the full training folds."
+
+stack_candidate_times |>
+  transmute(
+    Member = recode(member,
+                    lm = "OLS", en = "Elastic Net", mars = "MARS",
+                    rf = "Random Forest", bt = "Boosted Tree"),
+    `Elapsed (sec)` = round(elapsed_sec, 1),
+    `Elapsed (min)` = round(elapsed_sec / 60, 2)
+  ) |>
+  kable()
+```
+
+The meta-learner retained 6 of 100 candidate members and assigned roughly 94% of the total weight to boosted-tree configurations, about 9% to a random forest, and a negligible amount to MARS (@fig-stack-weights). The linear members (OLS, elastic net) were dropped entirely. This is consistent with the initial comparison: the tree ensembles carried essentially all of the predictive signal, and the stack is best understood as a weighted blend of diverse tree models rather than a fusion across model families. As expected, the tree members also dominated computation time (@tbl-stack-times).
+
+```{r}
+#| label: tbl-refinement-compare
+#| tbl-cap: "Test-set performance (log scale) of the refined stacked ensemble versus the best single model and the null model."
+
+final_comparison_wide |>
+  filter(scale == "log(sale_price)") |>
+  transmute(
+    Model = model,
+    RMSE = round(rmse, 3),
+    MAE = round(mae, 3),
+    `R-squared` = round(rsq, 3)
+  ) |>
+  kable()
+```
+
+The refinement produced a small but consistent improvement (@tbl-refinement-compare). On the test set, the stacked ensemble reaches a log-scale RMSE of 0.537 versus 0.547 for the best single boosted tree, an improvement of about 0.01, modestly beyond the boosted tree's cross-validation standard error. The stack also wins on MAE and R². Because the blend is overwhelmingly tree-based, the gain is incremental rather than transformative: a well-tuned boosted tree already captured most of the signal, and stacking mainly reweighted variations of it. We nonetheless select the **stacked ensemble as the final/winning model**, since it dominates the best single model on every metric at negligible additional risk.
+
+
+## Final Model Analysis
+
+We fit the winning stacked ensemble (members refit on the full training set) and evaluated it once on the held-out test set, on both the modeling (log) and interpretable (dollar) scales, against a null model that predicts the training mean for every property.
+
+```{r}
+#| label: tbl-final-metrics
+#| tbl-cap: "Final test-set performance of the stacked ensemble versus the null model, on both scales."
+
+stack_eval_metrics |>
+  mutate(value = ifelse(scale == "dollars" & .metric != "rsq",
+                        scales::dollar(.estimate),
+                        as.character(round(.estimate, 3)))) |>
+  select(model, scale, .metric, value) |>
+  pivot_wider(names_from = .metric, values_from = value) |>
+  transmute(
+    Model = model,
+    Scale = ifelse(scale == "dollars", "Dollars", "log(sale price)"),
+    RMSE = rmse, MAE = mae, `R-squared` = rsq
+  ) |>
+  arrange(Scale, Model) |>
+  kable()
+```
+
+```{r}
+#| label: fig-pred-actual
+#| fig-width: 6.5
+#| fig-height: 6
+#| fig-cap: "Predicted versus actual sale price on the test set (dollar scale, log axes). The dashed line is perfect prediction."
+
+ggplot(stack_preds, aes(x = truth_usd, y = .pred_usd)) +
+  geom_point(alpha = 0.2, size = 0.6) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "red") +
+  scale_x_log10(labels = scales::dollar) +
+  scale_y_log10(labels = scales::dollar) +
+  labs(x = "Actual sale price", y = "Predicted sale price") +
+  theme_minimal()
+```
+
+```{r}
+#| label: tbl-residual-buckets
+#| tbl-cap: "Mean residual and RMSE (log scale) across price quintiles of the test set (1 = cheapest, 5 = most expensive)."
+
+stack_preds |>
+  mutate(resid = truth_log - .pred_log,
+         Quintile = ntile(truth_log, 5)) |>
+  group_by(Quintile) |>
+  summarise(
+    N = n(),
+    `Mean residual` = round(mean(resid), 3),
+    RMSE = round(sqrt(mean(resid^2)), 3),
+    .groups = "drop"
+  ) |>
+  kable()
+```
+
+The model is clearly worthwhile. On the log scale it cuts RMSE from the null model's 0.828 to 0.537 and MAE from 0.615 to 0.352, explaining about 58% of the variance in log price (@tbl-final-metrics). On the dollar scale, mean absolute error falls from roughly \$673K (null) to \$424K, with an R² near 0.49. The large dollar errors reflect the extreme right tail of NYC prices rather than poor fit: a model can be quite accurate proportionally while still missing multi-million-dollar sales by large absolute amounts. (Note that the dollar-scale figures use a naive `exp()` back-transform, which targets the conditional median and so slightly understates the mean; we report it for interpretability.)
+
+The predicted-versus-actual plot (@fig-pred-actual) shows predictions tracking the diagonal well through the bulk of the distribution, with more scatter at the extremes. The residual analysis (@tbl-residual-buckets) makes this precise: although the model is unbiased overall (mean residual ≈ 0.008), it systematically *over-predicts the cheapest properties* (bottom quintile mean residual −0.43) and *under-predicts the most expensive* (top quintile +0.47), with the lowest error in the middle quintile (RMSE 0.27 versus 0.81 and 0.69 at the tails). This compression toward the middle is characteristic of regression on a heavy-tailed outcome. The practical takeaway is that the model is most reliable for mid-market properties and increasingly conservative toward both extremes. Its strength comes from the gradient-boosted trees at its core, which capture the nonlinear and interaction effects, building class by borough, diminishing returns to area, transit access, that the linear models could not.
+
+
+## Conclusion
+
+We set out to predict NYC residential sale prices from property characteristics, location, and engineered transit-accessibility features, and to understand what drives price variation. The final stacked ensemble explains roughly 58% of the variance in log price and substantially outperforms a null model, confirming that these readily available features carry real predictive signal. Three findings stand out: tree-based ensembles decisively outperformed linear and other nonlinear models; regularization added nothing over plain OLS, marking a genuine ceiling on linear performance; and stacking yielded only a small improvement over a single well-tuned boosted tree, because the signal was concentrated in one model family.
+
+The clearest avenue for future work is the price tails. The model's systematic over-prediction of cheap properties and under-prediction of expensive ones suggests that segment-specific models: for example, separate models by borough or land-use class, or a dedicated treatment of the luxury tail could improve accuracy where this single model is weakest. On the feature-engineering side, collapsing the 113-level `bldgclass` field and applying transformations to the heavily skewed area variables would likely help the non-tree models and is a natural extension of the refinement stage. Finally, the data-quality issues surfaced earlier, duplicate records and repeated sales of the same tax lot (common in large condo complexes), could be addressed through deduplication or aggregation to ensure the model is not biased toward a handful of high-frequency properties. Incorporating richer neighborhood data (school quality, crime, amenities) would be a promising next step for closing the remaining gap.
+
+
+## Comment on Generative AI Use
+
+Generative AI (Anthropic's Claude) was used sparingly on this project, primarily to help troubleshoot and debug R code when our own approaches were not working as expected. All modeling decisions, analysis, and writing reflect the group's own work.
+
+
+## References
+
+ishank2005. (2025). *NYC Housing Prices* [Data set]. Kaggle. https://www.kaggle.com/datasets/ishank2005/nyc-housing-prices-csv/data
+
+Metropolitan Transportation Authority. (n.d.). *MTA Subway Stations* [Data set]. data.ny.gov. https://data.ny.gov/Transportation/MTA-Subway-Stations/39hk-dx4f
+
+Kuhn, M., & Silge, J. (2022). *Tidy Modeling with R*. O'Reilly Media. https://www.tmwr.org
+
+Couch, S., & Kuhn, M. (2022). *stacks: Tidy Model Stacking* [R package]. https://stacks.tidymodels.org
+
+
+## Appendix: technical info
+
+**Subsample tuning.** For the random forest, boosted tree, both SVMs, and the neural network, hyperparameter tuning was performed on a 30% stratified subsample of the training data (with its own 5×3 cross-validation) to keep tuning tractable on laptop hardware. Selected hyperparameters were then refit on the full training set. Cross-validated errors for these models are therefore based on smaller training partitions and are slightly inflated relative to the full-fold models (OLS, lasso, elastic net, MARS); the model-selection discussion treats the two groups accordingly.
+
+**Subway features.** Transit features were computed with Haversine great-circle distances between each property's coordinates and all 496 MTA stations: `dist_to_nearest_subway_mi` is the minimum such distance, and `n_stations_within_half_mi` counts stations within a half-mile.
+
+**Dollar-scale back-transformation.** Because the model targets `log(sale_price)`, dollar-scale predictions are obtained via `exp()`. This back-transform targets the conditional median rather than the mean, so dollar-scale errors slightly understate the conditional-mean error; we report them for interpretability alongside the log-scale metrics used for selection.
+
+## Appendix: EDA
+
+All figures below were produced on the training set only.
+
+```{r}
+#| label: fig-appendix-numeric-dist
+#| fig-cap: "Distributions of numeric predictors (training set)."
+knitr::include_graphics("results/eda/figures/numeric_distributions.png")
+```
+
+```{r}
+#| label: tbl-appendix-skew
+#| tbl-cap: "Skewness of numeric predictors (training set), with the proportion of zero values."
+
+numeric_skew |>
+  transmute(
+    Variable = variable,
+    Skewness = round(skewness, 2),
+    `% zero` = scales::percent(pct_zero, accuracy = 0.1)
+  ) |>
+  kable()
+```
+
+```{r}
+#| label: fig-appendix-correlations
+#| fig-cap: "Correlations among numeric predictors (training set)."
+knitr::include_graphics("results/eda/figures/correlations.png")
+```
+
+```{r}
+#| label: fig-appendix-numeric-vs-y
+#| fig-cap: "Numeric predictors versus log sale price (training set)."
+knitr::include_graphics("results/eda/figures/numeric_vs_response.png")
+```
+
+```{r}
+#| label: fig-appendix-box-borough
+#| fig-cap: "Log sale price by borough (training set)."
+knitr::include_graphics("results/eda/figures/box_borough_y.png")
+```
+
+The numeric predictors are heavily right-skewed (@tbl-appendix-skew) — `lotarea`, `bldgarea`, `lot`, and `unitsres` have skewness above 7, which motivates transformation for the non-tree models. Note that `lot` and `block` are tax-parcel identifiers rather than continuous quantities, so their skewness is not meaningful and they are weak predictors at best.
+
+## Appendix: tuning analysis
+
+```{r}
+#| label: fig-appendix-bt-tuning
+#| fig-cap: "Boosted tree tuning: cross-validated RMSE across the hyperparameter grid."
+load("results/tuned_results/bt_tuned.rda")
+autoplot(bt_tuned, metric = "rmse")
+```
+
+```{r}
+#| label: fig-appendix-rf-tuning
+#| fig-cap: "Random forest tuning: cross-validated RMSE across the hyperparameter grid."
+load("results/tuned_results/rf_tuned.rda")
+autoplot(rf_tuned, metric = "rmse")
+```

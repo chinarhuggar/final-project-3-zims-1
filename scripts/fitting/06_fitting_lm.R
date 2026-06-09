@@ -23,7 +23,8 @@ load("results/workflows/lm_wflow.rda")
 lm_fit <- fit_resamples(
   lm_wflow,
   resamples = housing_folds,
-  control = control_resamples(save_workflow = TRUE)
+  control = control_resamples(save_workflow = TRUE),
+  metrics = metric_set(rmse, mae)
 )
 
 # write out fitted objects
