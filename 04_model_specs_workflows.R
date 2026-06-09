@@ -46,6 +46,21 @@ bt_spec <- boost_tree(
   set_mode("regression") |>
   set_engine("xgboost")
 
+svm_poly_spec <- svm_poly(
+  mode = "regression",
+  degree = tune(),   
+  cost   = tune(),   
+  scale_factor = tune()
+) |>
+  set_engine("kernlab")
+
+svm_radial_spec <- svm_rbf(
+  mode = "regression",
+  cost = tune(),     
+  rbf_sigma = tune() 
+) |>
+  set_engine("kernlab")
+
 # model workflows
 lm_wflow <- workflow() |>
   add_recipe(baseline_rec) |>
@@ -71,6 +86,14 @@ bt_wflow <- workflow() |>
   add_recipe(baseline_tree_rec) |>
   add_model(bt_spec)
 
+svm_poly_wflow <- workflow() |>
+  add_recipe(baseline_rec) |>
+  add_model(svm_poly_spec)
+
+svm_radial_wflow <- workflow() |>
+  add_recipe(baseline_rec) |>
+  add_model(svm_radial_spec)
+
 # write out model workflows
 save(lm_wflow, file = "results/workflows/lm_wflow.rda")
 save(lasso_wflow, file = "results/workflows/lasso_wflow.rda")
@@ -78,3 +101,5 @@ save(en_wflow, file = "results/workflows/en_wflow.rda")
 save(mars_wflow, file = "results/workflows/mars_wflow.rda")
 save(rf_wflow, file = "results/workflows/rf_wflow.rda")
 save(bt_wflow, file = "results/workflows/bt_wflow.rda")
+save(svm_poly_wflow, file = "results/workflows/svm_poly_wflow.rda")
+save(svm_radial_wflow, file = "results/workflows/svm_radial_wflow.rda")
