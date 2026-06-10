@@ -29,13 +29,135 @@ reference-location: margin
 citation-location: margin 
 ---
 
+```{r}
+#| label: setup
+#| include: false
+
+library(tidyverse)
+library(knitr)
+library(tidymodels)
+library(stacks)
+library(scales)
+
+# Hide all code in the rendered document; show only outputs.
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+tidymodels_prefer()
+
+# Data and results used in this summary (same objects as the full report)
+load("../data/processed/housing_cleaned.rda")          # full cleaned data (price is logged)
+load("../results/eda/response_summary.rda")            # response summary
+load("../results/model_comparison.rda")                # cross-validated model comparison
+load("../results/stack/stack_eval_metrics.rda")        # final test metrics (winner vs null)
+load("../results/stack/stack_test_predictions.rda")    # held-out predictions
+
+# Headline figures, computed live from the result objects ----------------------
+
+n_total      <- nrow(housing)
+median_price <- exp(response_summary$median_log)
+mean_price   <- mean(exp(housing$sale_price))
+
+# Variance explained by the final model on the modeling scale.
+# Robust to label strings: the winner is the higher of the two values.
+rsq_final <- stack_eval_metrics |>
+  filter(scale != "dollars", .metric == "rsq") |>
+  pull(.estimate) |>
+  max()
+
+# Dollar-scale average error for the winning model vs the null baseline.
+mae_dollars <- stack_eval_metrics |>
+  filter(scale == "dollars", .metric == "mae")
+mae_final <- min(mae_dollars$.estimate)   # winning ensemble
+mae_null  <- max(mae_dollars$.estimate)   # null baseline
+pct_improve <- (mae_null - mae_final) / mae_null
+mae_share   <- mae_final / mean_price     # error relative to a typical price
+```
+
 
 ::: {.callout-tip icon=false}
 
 ## GitHub Repo Link
 
-[GitHub Repo](https://github.com/stat301-3-2026-spring/final-project-3-zims-1)
+[Final Project GitHub Repo Link](https://github.com/stat301-3-2026-spring/final-project-3-zims-1)
 
 :::
 
-An executive summary should summarize the key points of the report. It should restate the purpose of the report, highlight the major results, and summarize any conclusions. This report should be concise and clearly written.
+
+## Purpose
+
+New York City has one of the most expensive and least transparent residential real-estate markets in the country, with prices that vary sharply across the five boroughs and even between neighboring blocks. The goal of this project was to build a model that predicts a property's sale price from readily available information about the property, its location, and its access to public transit, and to understand which factors drive price differences across the city. A reliable estimate of this kind supports fair pricing, helps flag overvalued and undervalued listings, and puts a dollar figure on the value of specific features such as an additional floor or a nearby subway stop.
+
+The analysis combined roughly `r comma(round(n_total, -2))` NYC property sales with the official transit-station dataset for the city. Because proximity to public transit is a well-known driver of property values but was absent from the original sales data, we added two location-based measures for every property: the distance to the nearest station and the number of stations within a half mile. Against a market where a typical home sells for around `r dollar(round(median_price, -3))`, accurate pricing is both difficult and valuable.
+
+
+## What We Found
+
+**Property prices are highly predictable from basic features.** The final model explains roughly `r percent(rsq_final, accuracy = 1)` of the variation in prices and performs far better than a baseline that simply guesses the average price for every property. This confirms that the information available about a property carries real and substantial predictive value.
+
+**The most accurate approach was a combination of advanced tree-based methods.** We tested nine modeling approaches ranging from simple to sophisticated. The standout finding was clear: methods that automatically capture complex, interacting patterns in the data, such as how the value of a building type changes from one borough to another, consistently and decisively outperformed simpler approaches. Traditional straight-line methods formed a firm performance floor that more flexible techniques never fell below. The table below ranks every approach we tested by predictive error, where lower is better.
+
+```{r}
+#| label: tbl-model-ranking
+#| tbl-cap: "Predictive error for every approach tested, ranked best to worst (lower is better)."
+
+model_comparison |>
+  transmute(
+    Approach = model,
+    `Predictive error (RMSE)` = round(rmse, 3),
+    `Average error (MAE)` = round(mae, 3)
+  ) |>
+  arrange(`Predictive error (RMSE)`) |>
+  kable()
+```
+
+Our final model blends the strongest of these advanced methods together, which delivered a small additional gain in accuracy over the single best individual model. The table below shows the final model's accuracy on data it had never seen, alongside the simple baseline, on both the modeling scale and in plain dollars.
+
+```{r}
+#| label: tbl-final-metrics
+#| tbl-cap: "Final accuracy on held-out data: the winning model versus a simple average-price baseline."
+
+stack_eval_metrics |>
+  mutate(
+    Scale = ifelse(scale == "dollars", "Dollars", "Modeling scale"),
+    value = ifelse(scale == "dollars" & .metric != "rsq",
+                   dollar(.estimate),
+                   as.character(round(.estimate, 3)))
+  ) |>
+  select(model, Scale, .metric, value) |>
+  pivot_wider(names_from = .metric, values_from = value) |>
+  transmute(
+    Model = model,
+    Scale,
+    RMSE = rmse,
+    MAE = mae,
+    `R-squared` = rsq
+  ) |>
+  arrange(Scale, Model) |>
+  kable()
+```
+
+**The model is most dependable for typical, mid-market properties.** It tracks actual prices closely through the bulk of the market. At the extremes it becomes more cautious: it tends to overestimate the cheapest properties and underestimate the most expensive ones, pulling its predictions toward the middle of the market. This is a familiar pattern when modeling a market with a small number of very high-priced sales, and it points directly to where future improvement should focus. The figure below compares predicted and actual prices on the held-out data; points on the dashed line are perfect predictions.
+
+```{r}
+#| label: fig-pred-actual
+#| fig-width: 6.5
+#| fig-height: 6
+#| fig-cap: "Predicted versus actual sale price on held-out data. Points on the dashed line are perfect predictions."
+
+ggplot(stack_preds, aes(x = truth_usd, y = .pred_usd)) +
+  geom_point(alpha = 0.2, size = 0.6) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "red") +
+  coord_fixed() +
+  scale_x_log10(labels = dollar, limits = c(50000, 10000000)) +
+  scale_y_log10(labels = dollar, limits = c(50000, 10000000)) +
+  labs(x = "Actual sale price", y = "Predicted sale price") +
+  theme_minimal()
+```
+
+**Errors are modest in proportion but can be large in absolute dollars at the top of the market.** Measured proportionally, the model is accurate. In raw dollar terms, the typical miss is about `r dollar(round(mae_final, -3))`, roughly `r percent(mae_share, accuracy = 1)` of an average sale price. That figure is inflated by a handful of multimillion-dollar sales that no model can pin down exactly, and it still represents an improvement of about `r percent(pct_improve, accuracy = 1)` over the `r dollar(round(mae_null, -3))` average error of the simple baseline.
+
+
+## Conclusions and Recommendations
+
+The project met its objective: it produced a model that predicts NYC sale prices well from standard property and location information, and it confirmed the value of transit access and of capturing complex pricing patterns that simpler methods miss.
+
+The clearest opportunity for improvement lies at the price extremes, where the model is weakest. Building separate models tailored to distinct segments of the market, for example by borough or by a dedicated treatment of the luxury tier, would likely sharpen accuracy where this single model is most cautious. Additional gains are available by refining how a few highly detailed property characteristics are handled, by cleaning up duplicate and repeated sale records so the model is not skewed toward a small number of frequently traded properties, and by bringing in richer neighborhood information such as school quality, safety, and local amenities. Together these steps offer a practical path to closing the remaining gap in predictive accuracy.
