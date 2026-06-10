@@ -77,7 +77,7 @@ Models in progress: OLS, LASSO, Elastic Net, and MARS are tuned/fitted. SVM, neu
 
 ```{r, echo = FALSE}
 library(tidyverse)
-load("results/model_comparison.rda")
+load("../results/model_comparison.rda")
 knitr::kable(model_comparison, digits = 4, caption = "Cross-validated Log RMSE: Initial Models")
 ```
 

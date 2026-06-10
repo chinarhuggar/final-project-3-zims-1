@@ -61,7 +61,7 @@ The objective of this project is to build a well-developed regression model that
 #| label: setup
 library(tidyverse)
 library(knitr)
-housing <- read_csv("data/nyc_housing_base.csv")
+housing <- read_csv("../data/nyc_housing_base.csv")
 ```
 
 ```{r}
@@ -187,7 +187,7 @@ Land use also segments the target sharply (@tbl-price-landuse): commercial and m
 #| label: tbl-dimensions
 #| tbl-cap: "Dataset Dimensions"
 
-housing <- read_csv("data/nyc_housing_base.csv")
+housing <- read_csv("../data/nyc_housing_base.csv")
 
 tibble(Rows = nrow(housing), Columns = ncol(housing)) |>
   kable()
@@ -421,8 +421,8 @@ Due to the high usability of the housing dataset, we will likely add a subway st
 
 library(geosphere)
 
-housing <- read_csv("data/nyc_housing_base.csv")
-stations <- read_csv("data/subway_stations.csv")
+housing <- read_csv("../data/nyc_housing_base.csv")
+stations <- read_csv("../data/subway_stations.csv")
 
 station_coords <- stations |>
   select(lon = gtfs_longitude, lat = gtfs_latitude) |>
